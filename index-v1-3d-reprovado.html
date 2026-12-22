@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Orçamento 3D · HB20</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#27303f 0%,#12161d 60%,#0a0c10 100%);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eef1f6;-webkit-tap-highlight-color:transparent}
+  #cena{position:fixed;inset:0}
+  #cena canvas{display:block;touch-action:none}
+  #topo{position:fixed;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:3}
+  .marca{font-weight:800;font-size:17px;letter-spacing:.2px}
+  .marca small{display:block;font-weight:500;font-size:12px;opacity:.6;margin-top:1px}
+  .placa{background:#fff;color:#111;border-radius:5px;padding:3px 8px 3px;font:700 13px/1.2 "Segoe UI",sans-serif;letter-spacing:1px;border-top:5px solid #1f4fa3}
+  #pins{position:fixed;inset:0;pointer-events:none;z-index:2}
+  .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:opacity .3s}
+  .pin span{background:#e02424;color:#fff;font-weight:700;font-size:12.5px;padding:6px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 14px rgba(224,36,36,.45)}
+  .pin i{width:2px;height:22px;background:#e02424}
+  .pin b{width:12px;height:12px;border-radius:50%;background:#e02424;box-shadow:0 0 0 0 rgba(224,36,36,.7);animation:pulsa 1.4s infinite}
+  .pin.ok span,.pin.ok i,.pin.ok b{background:#16a34a}
+  .pin.ok span{box-shadow:0 4px 14px rgba(22,163,74,.45)}
+  .pin.ok b{animation:none}
+  @keyframes pulsa{0%{box-shadow:0 0 0 0 rgba(224,36,36,.7)}70%{box-shadow:0 0 0 12px rgba(224,36,36,0)}100%{box-shadow:0 0 0 0 rgba(224,36,36,0)}}
+  #card{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(460px,calc(100% - 24px));max-height:46vh;overflow:auto;background:rgba(18,22,30,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:16px 16px 14px;z-index:4;box-shadow:0 18px 50px rgba(0,0,0,.45);transition:opacity .25s,transform .25s}
+  #card.troca{opacity:0;transform:translateX(-50%) translateY(10px)}
+  #card h2{font-size:19px;line-height:1.2;margin:6px 0 6px}
+  #card p{font-size:14.5px;line-height:1.45;opacity:.88;margin-bottom:8px}
+  .tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.1)}
+  .tag.red{background:rgba(224,36,36,.18);color:#ff7b7b}
+  .tag.green{background:rgba(22,163,74,.2);color:#5fe08f}
+  .def{color:#ff8a8a;font-weight:700;opacity:1!important}
+  .risco{background:rgba(224,36,36,.1);border-left:3px solid #e02424;padding:8px 10px;border-radius:8px}
+  .red{color:#ff6b6b}
+  button{appearance:none;border:0;width:100%;margin-top:8px;padding:13px 14px;border-radius:12px;font:700 15.5px system-ui,sans-serif;color:#fff;background:#e02424;cursor:pointer}
+  button.verde{background:#16a34a}
+  button.zap{background:#1fa855}
+  button.sec{background:rgba(255,255,255,.09);color:#e7ebf2}
+  button:active{transform:scale(.985)}
+  .lista{margin:6px 0 4px}
+  .item{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07);cursor:pointer}
+  .item:first-child{border-top:0}
+  .dot{flex:none;width:11px;height:11px;border-radius:50%;background:#e02424}
+  .item.ok .dot{background:#16a34a}
+  .item .txt{flex:1;font-size:14.5px}
+  .item .txt small{display:block;opacity:.65;font-size:12.5px;margin-top:1px}
+  .item .ver{font-size:13px;font-weight:700;color:#ff7b7b}
+  .item.ok .ver{color:#5fe08f}
+  .orc{width:100%;border-collapse:collapse;font-size:14.5px;margin:6px 0}
+  .orc td{padding:7px 0;border-top:1px solid rgba(255,255,255,.07)}
+  .orc td:last-child{text-align:right;white-space:nowrap}
+  .orc tr.total td{font-weight:800;font-size:16.5px;border-top:1px solid rgba(255,255,255,.25)}
+  .nota{font-size:12px!important;opacity:.55!important}
+  #dica{position:fixed;top:56px;left:0;right:0;text-align:center;font-size:12.5px;opacity:.55;pointer-events:none;z-index:3;transition:opacity .4s}
+  #carregando{position:fixed;inset:0;display:grid;place-items:center;font-size:15px;opacity:.7;z-index:9}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<div id="cena"></div>
+<div id="topo"><div class="marca">Oficina Exemplo<small>Orçamento 3D</small></div><div class="placa" id="placa">ABC1D23</div></div>
+<div id="dica">Arraste para girar · pinça para dar zoom</div>
+<div id="pins"></div>
+<div id="card" class="troca"></div>
+<div id="carregando">Carregando o carro…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* ============ DADOS DO ORÇAMENTO (no produto isso vem do link) ============ */
+const ORC = {
+  oficina: 'Oficina Exemplo',
+  carro: 'Hyundai HB20 1.0',
+  placa: 'ABC1D23',
+  maoDeObra: 180.00,
+  pecas: [
+    { id:'polia', nome:'Polia do virabrequim', defeito:'Dente quebrado',
+      explica:'É a polia presa na ponta do virabrequim. Ela gira junto com o motor e puxa a correia que move o alternador e o ar-condicionado.',
+      risco:'Com o dente quebrado ela trabalha torta e vai comendo a correia. A correia pode escapar ou arrebentar: a bateria para de carregar, o ar desliga e o carro pode parar na rua.',
+      valor: 289.00 },
+    { id:'correia', nome:'Correia do alternador', defeito:'Ressecada e com trincas',
+      explica:'É a correia de borracha que leva a força do motor para o alternador e para o ar-condicionado. Com o tempo e o calor ela resseca e trinca.',
+      risco:'Se arrebentar, a bateria descarrega e o carro para. Como ela já sai para trocar a polia, trocando junto você não paga a mão de obra duas vezes.',
+      valor: 89.00 }
+  ]
+};
+const real = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+document.getElementById('placa').textContent = ORC.placa;
+
+/* ============ CENA ============ */
+const box = document.getElementById('cena');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+box.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.03, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.enablePan = false; controls.minDistance = 0.3; controls.maxDistance = 11;
+controls.maxPolarAngle = Math.PI*0.495;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.9;
+
+function fatorTela(){ const a = innerWidth/innerHeight; return a < 0.8 ? 1.4 : a < 1.2 ? 1.25 : 1; }
+function ajustaFov(){
+  camera.aspect = innerWidth/innerHeight; camera.fov = camera.aspect < 0.8 ? 50 : 40;
+  // o cartão ocupa a parte de baixo: sobe o centro da cena para a parte livre da tela
+  const off = Math.round(camera.aspect < 0.8 ? innerHeight*0.05 : Math.min(innerHeight*0.2, 190));
+  camera.setViewOffset(innerWidth, innerHeight, 0, off, innerWidth, innerHeight);
+  camera.updateProjectionMatrix();
+}
+ajustaFov();
+
+const VISTAS = {
+  fora:  { pos:[5.0, 2.2, 4.4], alvo:[0, 0.62, 0] },
+  motor: { pos:[1.95, 2.55, 1.5], alvo:[1.3, 0.48, 0.25] },
+};
+function vista(n){
+  const v = VISTAS[n], f = fatorTela(), a = new THREE.Vector3(...v.alvo);
+  const p = new THREE.Vector3(...v.pos).sub(a).multiplyScalar(f).add(a);
+  return { pos:p, alvo:a };
+}
+{ const v = vista('fora'); camera.position.copy(v.pos); controls.target.copy(v.alvo); }
+
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1e26, 0.55));
+const sol = new THREE.DirectionalLight(0xffffff, 2.3);
+sol.position.set(3, 6.5, 4); sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+Object.assign(sol.shadow.camera, {left:-3.5, right:3.5, top:3.5, bottom:-3.5, near:1, far:20});
+sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.02;
+scene.add(sol);
+const luzMotor = new THREE.PointLight(0xfff1dc, 0, 2.6, 1.5);
+luzMotor.position.set(1.35, 1.35, 0.25); scene.add(luzMotor);
+const luzPeca = new THREE.PointLight(0xffffff, 0, 3, 1.5); scene.add(luzPeca);
+
+const chao = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({color:0x151a22, roughness:0.92}));
+chao.rotation.x = -Math.PI/2; chao.receiveShadow = true; scene.add(chao);
+
+/* ============ TEXTURAS ============ */
+function canvasTex(w, h, fn, rep){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  fn(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; if (rep) t.repeat.set(...rep);
+  t.anisotropy = 4; return t;
+}
+const texFerrugem = canvasTex(256, 256, (x, w, h) => {
+  x.fillStyle = '#5f5a54'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) {
+    const r = Math.random()*3 + 0.5;
+    x.fillStyle = `rgba(${95+Math.random()*50|0},${50+Math.random()*25|0},${25+Math.random()*15|0},${Math.random()*0.45})`;
+    x.beginPath(); x.arc(Math.random()*w, Math.random()*h, r, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(20,15,10,${Math.random()*0.4})`; x.fillRect(Math.random()*w, Math.random()*h, 2, 2); }
+});
+const texTrincas = canvasTex(1024, 64, (x, w, h) => {
+  x.fillStyle = '#2b2a28'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 3000; i++) { x.fillStyle = `rgba(${90+Math.random()*60|0},${85+Math.random()*50|0},80,${Math.random()*0.25})`; x.fillRect(Math.random()*w, Math.random()*h, 2, 1); }
+  x.strokeStyle = 'rgba(170,165,155,0.85)'; x.lineWidth = 1.6;
+  for (let i = 0; i < 45; i++) {
+    let px = Math.random()*w, py = 0; x.beginPath(); x.moveTo(px, py);
+    while (py < h) { py += 4 + Math.random()*6; px += (Math.random()-0.5)*5; x.lineTo(px, py); }
+    x.stroke();
+  }
+}, [3, 1]);
+const texPlaca = canvasTex(512, 160, (x, w, h) => {
+  x.fillStyle = '#f4f5f7'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#1f4fa3'; x.fillRect(0, 0, w, 34);
+  x.fillStyle = '#fff'; x.font = 'bold 24px sans-serif'; x.textAlign = 'center'; x.fillText('BRASIL', w/2, 26);
+  x.fillStyle = '#111'; x.font = 'bold 92px "Segoe UI",sans-serif'; x.fillText(ORC.placa, w/2, 132);
+  x.strokeStyle = '#222'; x.lineWidth = 6; x.strokeRect(3, 3, w-6, h-6);
+});
+const texRadiador = canvasTex(64, 64, (x, w, h) => {
+  x.fillStyle = '#1b1d20'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#3a3e44'; for (let i = 0; i < w; i += 4) x.fillRect(i, 0, 1, h);
+}, [30, 6]);
+
+/* ============ MATERIAIS ============ */
+const S = (o) => new THREE.MeshStandardMaterial(o);
+const M = {
+  pintura: new THREE.MeshPhysicalMaterial({color:0xeef0f3, metalness:0.35, roughness:0.32, clearcoat:1, clearcoatRoughness:0.06}),
+  vidro: new THREE.MeshPhysicalMaterial({color:0x0b0f14, metalness:0.3, roughness:0.04, clearcoat:1}),
+  pretoBrilho: S({color:0x0d0e10, metalness:0.4, roughness:0.25}),
+  plasticoPreto: S({color:0x16171a, roughness:0.75}),
+  grade: S({color:0x101114, metalness:0.5, roughness:0.35}),
+  farol: new THREE.MeshPhysicalMaterial({color:0xd8e2ec, metalness:0.6, roughness:0.08, emissive:0x1b2733, clearcoat:1}),
+  lanterna: new THREE.MeshPhysicalMaterial({color:0x5a0a0e, metalness:0.2, roughness:0.15, emissive:0x2a0204, clearcoat:1}),
+  pneu: S({color:0x121212, roughness:0.88}),
+  aro: S({color:0xb9bec5, metalness:0.95, roughness:0.22}),
+  aroFundo: S({color:0x1c1d20, metalness:0.5, roughness:0.5}),
+  disco: S({color:0x6c6f73, metalness:0.9, roughness:0.45}),
+  cofre: S({color:0x1a1c20, roughness:0.85}),
+  cofre2: S({color:0x2a2d33, metalness:0.3, roughness:0.6}),
+  ferro: S({color:0x50555c, metalness:0.75, roughness:0.5}),
+  alu: S({color:0x9ea4ab, metalness:0.85, roughness:0.38}),
+  aluEscuro: S({color:0x5e636a, metalness:0.8, roughness:0.42}),
+  cromo: S({color:0xc9ccd0, metalness:1, roughness:0.2}),
+  tampa: S({color:0x1b1c1f, metalness:0.2, roughness:0.45}),
+  bobina: S({color:0x101012, roughness:0.5}),
+  plastico: S({color:0x1d1e21, roughness:0.6}),
+  borracha: S({color:0x141414, roughness:0.85}),
+  amarelo: S({color:0xf2b705, roughness:0.45}),
+  bateria: S({color:0x23262b, roughness:0.55}),
+  polVermelho: S({color:0xc81e1e, roughness:0.5}),
+  polPreto: S({color:0x0a0a0a, roughness:0.5}),
+  translucido: new THREE.MeshPhysicalMaterial({color:0xf1f1ea, roughness:0.35, transparent:true, opacity:0.55, transmission:0.3}),
+  rosa: S({color:0xe0558f, roughness:0.3, transparent:true, opacity:0.85}),
+  radiador: S({map:texRadiador, metalness:0.6, roughness:0.5}),
+  aco: S({color:0xd0d5db, metalness:0.65, roughness:0.3}),
+  acoVelho: S({map:texFerrugem, metalness:0.55, roughness:0.85}),
+  trinca: S({color:0x050505, roughness:1}),
+  correiaNova: S({color:0x101010, roughness:0.55}),
+  correiaVelha: S({map:texTrincas, roughness:0.98}),
+  alerta: S({color:0xff2020, emissive:0xff0000, emissiveIntensity:0.8, roughness:0.4, metalness:0.1}),
+  brilhoVerde: new THREE.MeshBasicMaterial({color:0x34ff7a, transparent:true, opacity:0.8, depthWrite:false}),
+  placa: S({map:texPlaca, roughness:0.4}),
+  marca: new THREE.MeshBasicMaterial({color:0xff2a2a, transparent:true, opacity:0.95, depthTest:false}),
+};
+
+/* ============ AJUDANTES ============ */
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function malha(geo, mat){ const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m; }
+function caixa(x0, x1, y0, y1, z0, z1, mat, r = 0.01){
+  const w = x1-x0, h = y1-y0, d = z1-z0;
+  const rr = Math.max(0.0005, Math.min(r, w/2-1e-4, h/2-1e-4, d/2-1e-4));
+  const m = malha(new RoundedBoxGeometry(w, h, d, 3, rr), mat);
+  m.position.set((x0+x1)/2, (y0+y1)/2, (z0+z1)/2); return m;
+}
+function cil(eixo, x, y, z, r, len, mat, seg = 32){
+  const g = new THREE.CylinderGeometry(r, r, len, seg);
+  if (eixo === 'z') g.rotateX(Math.PI/2); if (eixo === 'x') g.rotateZ(Math.PI/2);
+  const m = malha(g, mat); m.position.set(x, y, z); return m;
+}
+function extrude(shape, depth, bevel, seg = 4){
+  const g = new THREE.ExtrudeGeometry(shape, {depth, bevelEnabled:bevel > 0, bevelThickness:bevel, bevelSize:bevel, bevelSegments:seg, curveSegments:28});
+  g.translate(0, 0, -depth/2); g.computeVertexNormals(); return g;
+}
+function tubo(pts, r, mat, seg = 24){ return malha(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 12), mat); }
+
+/* ============ CARRO ============ */
+const carro = new THREE.Group(); scene.add(carro);
+const FX = 1.25, RX = -1.28, AR = 0.37, WY = 0.31, YB = 0.28, XF = 0.70, W = 1.70, GW = 1.36;
+
+function formaTraseira(){
+  const s = new THREE.Shape();
+  s.moveTo(-1.93, YB); s.lineTo(RX-AR, YB); s.absarc(RX, WY, AR, Math.PI, 0, true);
+  s.lineTo(XF, YB); s.lineTo(XF, 0.95); s.lineTo(-1.70, 1.02);
+  s.quadraticCurveTo(-1.93, 1.0, -1.97, 0.86); s.lineTo(-1.99, 0.45);
+  s.quadraticCurveTo(-1.99, YB, -1.93, YB); return s;
+}
+function linhaCapo(s){ s.quadraticCurveTo(1.98, 0.74, 1.85, 0.76); s.quadraticCurveTo(1.2, 0.88, XF, 0.95); }
+function formaFrente(){
+  const s = new THREE.Shape();
+  s.moveTo(XF, YB); s.lineTo(FX-AR, YB); s.absarc(FX, WY, AR, Math.PI, 0, true); s.lineTo(1.90, YB);
+  s.quadraticCurveTo(2.02, 0.32, 2.02, 0.50); s.lineTo(2.0, 0.62); linhaCapo(s); s.lineTo(XF, YB); return s;
+}
+function formaBico(){
+  const s = new THREE.Shape();
+  s.moveTo(1.78, YB); s.lineTo(1.90, YB); s.quadraticCurveTo(2.02, 0.32, 2.02, 0.50); s.lineTo(2.0, 0.62);
+  s.quadraticCurveTo(1.98, 0.74, 1.85, 0.76); s.lineTo(1.78, 0.77); s.lineTo(1.78, YB); return s;
+}
+function formaEstufa(){
+  const s = new THREE.Shape();
+  s.moveTo(XF-0.02, 0.95); s.lineTo(-0.02, 1.42); s.quadraticCurveTo(-0.5, 1.465, -1.30, 1.43);
+  s.quadraticCurveTo(-1.62, 1.38, -1.80, 1.10); s.lineTo(-1.72, 1.0); s.lineTo(XF-0.02, 0.94); return s;
+}
+
+carro.add(malha(extrude(formaTraseira(), W-0.07, 0.035), M.pintura));
+for (const s of [1, -1]) { const f = malha(extrude(formaFrente(), 0.03, 0.012), M.pintura); f.position.z = s*(W/2-0.027); carro.add(f); }
+carro.add(malha(extrude(formaBico(), W-0.07, 0.035), M.pintura));
+// cofre por dentro
+carro.add(caixa(0.74, 1.80, 0.27, 0.31, -0.80, 0.80, M.cofre, 0.005));
+carro.add(caixa(0.735, 0.76, 0.30, 0.95, -0.80, 0.80, M.cofre, 0.005));
+carro.add(caixa(0.70, 0.80, 0.93, 0.975, -0.79, 0.79, M.plasticoPreto, 0.01));
+for (const s of [1, -1]) {
+  carro.add(caixa(FX-0.40, FX+0.40, 0.30, 0.64, s > 0 ? 0.60 : -0.80, s > 0 ? 0.80 : -0.60, M.cofre, 0.03));
+}
+// vidros, teto e colunas
+carro.add(malha(extrude(formaEstufa(), GW, 0.03), M.vidro));
+carro.add(caixa(-1.30, -0.08, 1.43, 1.50, -GW/2-0.045, GW/2+0.045, M.pintura, 0.03));
+const zc = GW/2 + 0.032;
+for (const s of [1, -1]) {
+  const L = Math.hypot(0.72, 0.47), a = Math.atan2(0.47, -0.72);
+  const ap = malha(new RoundedBoxGeometry(L, 0.06, 0.022, 2, 0.008), M.pintura);
+  ap.position.set((0.68-0.04)/2, (0.95+1.42)/2, s*zc); ap.rotation.z = a; carro.add(ap);
+  carro.add(caixa(-0.60, -0.51, 0.98, 1.43, s*zc-0.011, s*zc+0.011, M.pretoBrilho, 0.005));
+  const c = new THREE.Shape(); c.moveTo(-1.20, 1.0); c.lineTo(-1.20, 1.435);
+  const q = new THREE.QuadraticBezierCurve(new THREE.Vector2(-1.30, 1.43), new THREE.Vector2(-1.62, 1.38), new THREE.Vector2(-1.80, 1.10));
+  q.getPoints(12).forEach(p => c.lineTo(p.x, p.y + 0.012)); c.lineTo(-1.72, 1.0); c.lineTo(-1.20, 1.0);
+  const cm = malha(extrude(c, 0.02, 0.006), M.pintura); cm.position.z = s*zc; carro.add(cm);
+  // retrovisor
+  carro.add(caixa(0.47, 0.62, 0.99, 1.08, s > 0 ? 0.84 : -0.99, s > 0 ? 0.99 : -0.84, M.pintura, 0.03));
+  // maçanetas
+  for (const x of [0.12, -0.92]) carro.add(caixa(x-0.07, x+0.07, 0.90, 0.925, s*0.853-0.008, s*0.853+0.008, M.pretoBrilho, 0.006));
+  // vincos das portas
+  for (const x of [0.72, -0.56, -1.44]) carro.add(caixa(x-0.002, x+0.002, 0.36, x > 0 ? 0.94 : 0.99, s*0.852-0.001, s*0.852+0.001, M.plasticoPreto, 0.0005));
+  // faróis e lanternas
+  carro.add(caixa(1.86, 1.985, 0.645, 0.715, s > 0 ? 0.36 : -0.78, s > 0 ? 0.78 : -0.36, M.farol, 0.025));
+  carro.add(caixa(-2.005, -1.92, 0.80, 0.96, s > 0 ? 0.50 : -0.81, s > 0 ? 0.81 : -0.50, M.lanterna, 0.025));
+  carro.add(caixa(1.96, 2.03, 0.33, 0.38, s > 0 ? 0.52 : -0.70, s > 0 ? 0.70 : -0.52, M.grade, 0.02));
+  // saia lateral
+  carro.add(caixa(-0.88, 0.85, 0.245, 0.30, s*0.835-0.025, s*0.835+0.025, M.plasticoPreto, 0.015));
+}
+carro.add(caixa(1.965, 2.04, 0.37, 0.585, -0.42, 0.42, M.grade, 0.035));
+carro.add(caixa(1.99, 2.045, 0.29, 0.335, -0.50, 0.50, M.plasticoPreto, 0.015));
+carro.add(caixa(-2.015, -1.90, 0.28, 0.42, -0.82, 0.82, M.plasticoPreto, 0.03));
+carro.add(caixa(-1.86, -1.70, 1.39, 1.43, -0.6, 0.6, M.pintura, 0.02)); // aerofólio
+{ const p = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.106), M.placa); p.rotation.y = Math.PI/2; p.position.set(2.047, 0.475, 0); carro.add(p);
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.106), M.placa); t.rotation.y = -Math.PI/2; t.position.set(-1.996, 0.62, 0); carro.add(t); }
+// limpadores
+for (const z of [-0.35, 0.25]) { const l = caixa(0.0, 0.52, 0.0, 0.012, -0.006, 0.006, M.pretoBrilho, 0.003); l.position.set(0.48, 1.0, z); l.rotation.set(0, 0.15, 0.58); carro.add(l); }
+
+function roda(){
+  const g = new THREE.Group();
+  const p = malha(new THREE.TorusGeometry(0.245, 0.075, 20, 56), M.pneu); p.scale.z = 1.25; g.add(p);
+  g.add(cil('z', 0, 0, -0.01, 0.178, 0.15, M.aroFundo, 40));
+  const borda = malha(new THREE.TorusGeometry(0.178, 0.012, 10, 56), M.aro); borda.position.z = 0.072; g.add(borda);
+  for (let i = 0; i < 5; i++) {
+    const a = i/5*Math.PI*2, r = malha(new RoundedBoxGeometry(0.034, 0.16, 0.022, 2, 0.008), M.aro);
+    r.position.set(Math.cos(a)*0.095, Math.sin(a)*0.095, 0.07); r.rotation.z = a - Math.PI/2; g.add(r);
+  }
+  g.add(cil('z', 0, 0, 0.072, 0.045, 0.03, M.aro, 24));
+  g.add(cil('z', 0, 0, 0.0, 0.13, 0.02, M.disco, 32));
+  return g;
+}
+for (const [x, z] of [[FX, 0.73], [FX, -0.73], [RX, 0.73], [RX, -0.73]]) {
+  const r = roda(); r.position.set(x, WY, z); if (z < 0) r.rotation.y = Math.PI; carro.add(r);
+}
+
+// capô (abre girando na dobradiça perto do para-brisa)
+const capo = new THREE.Group(); capo.position.set(XF, 0.955, 0); carro.add(capo);
+{
+  const q = new THREE.QuadraticBezierCurve(new THREE.Vector2(1.865, 0.765), new THREE.Vector2(1.2, 0.885), new THREE.Vector2(XF, 0.955));
+  const pts = q.getPoints(28), s = new THREE.Shape();
+  pts.forEach((p, i) => i ? s.lineTo(p.x, p.y + 0.008) : s.moveTo(p.x, p.y + 0.008));
+  for (let i = pts.length-1; i >= 0; i--) s.lineTo(pts[i].x, pts[i].y - 0.016);
+  const g = extrude(s, W-0.10, 0.012, 3); g.translate(-XF, -0.955, 0);
+  const m = malha(g, M.pintura); m.userData.capo = true; capo.add(m);
+}
+
+/* ============ MOTOR ============ */
+const motor = new THREE.Group(); carro.add(motor);
+{
+  const g = motor, zs = [0.06, 0.175, 0.29];
+  g.add(caixa(1.05, 1.45, 0.33, 0.62, -0.05, 0.40, M.ferro, 0.02));       // bloco
+  g.add(caixa(1.05, 1.45, 0.62, 0.70, -0.04, 0.39, M.alu, 0.015));        // cabeçote
+  g.add(caixa(1.07, 1.43, 0.70, 0.765, -0.02, 0.37, M.tampa, 0.03));      // tampa de válvulas
+  for (const z of zs) { g.add(cil('y', 1.25, 0.785, z, 0.022, 0.05, M.bobina)); g.add(caixa(1.20, 1.31, 0.795, 0.83, z-0.03, z+0.03, M.bobina, 0.01)); }
+  g.add(cil('y', 1.38, 0.78, 0.33, 0.024, 0.03, M.amarelo));             // tampa do óleo
+  g.add(caixa(1.05, 1.45, 0.36, 0.74, 0.40, 0.44, M.aluEscuro, 0.02));   // tampa da corrente
+  g.add(caixa(1.45, 1.53, 0.48, 0.68, -0.04, 0.26, M.cromo, 0.02));      // protetor do escape
+  g.add(caixa(0.82, 0.93, 0.45, 0.64, -0.04, 0.40, M.plastico, 0.03));   // coletor de admissão
+  for (const z of zs) g.add(tubo([V(1.06, 0.66, z), V(0.99, 0.71, z), V(0.92, 0.62, z)], 0.026, M.plastico, 16));
+  g.add(cil('z', 0.875, 0.60, -0.10, 0.042, 0.08, M.alu));               // corpo de borboleta
+  g.add(caixa(1.36, 1.70, 0.58, 0.75, -0.58, -0.30, M.plastico, 0.04));  // filtro de ar
+  g.add(tubo([V(1.40, 0.66, -0.44), V(1.15, 0.71, -0.34), V(0.98, 0.66, -0.20), V(0.875, 0.60, -0.15)], 0.036, M.borracha, 30));
+  g.add(caixa(1.00, 1.40, 0.32, 0.58, -0.30, -0.05, M.alu, 0.05));       // câmbio
+  g.add(caixa(0.86, 1.10, 0.47, 0.49, -0.60, -0.30, M.plastico, 0.005)); // bandeja da bateria
+  g.add(caixa(0.88, 1.08, 0.49, 0.67, -0.58, -0.32, M.bateria, 0.012));  // bateria
+  g.add(cil('y', 0.93, 0.685, -0.36, 0.013, 0.03, M.polVermelho)); g.add(cil('y', 0.93, 0.685, -0.54, 0.013, 0.03, M.polPreto));
+  g.add(caixa(0.76, 0.84, 0.70, 0.79, -0.42, -0.28, M.translucido, 0.015)); g.add(cil('y', 0.80, 0.805, -0.35, 0.025, 0.03, M.amarelo)); // fluido de freio
+  g.add(caixa(1.60, 1.70, 0.64, 0.76, 0.52, 0.72, M.translucido, 0.02)); g.add(caixa(1.607, 1.693, 0.645, 0.70, 0.527, 0.713, M.rosa, 0.012));
+  g.add(cil('y', 1.65, 0.775, 0.62, 0.022, 0.025, M.plastico));           // reservatório de água
+  g.add(caixa(1.72, 1.76, 0.36, 0.72, -0.66, 0.66, M.radiador, 0.01));   // radiador
+  g.add(cil('x', 1.695, 0.54, 0.22, 0.17, 0.04, M.plastico, 40));          // ventoinha
+  g.add(tubo([V(1.72, 0.69, 0.40), V(1.62, 0.77, 0.32), V(1.48, 0.75, 0.30), V(1.40, 0.71, 0.30)], 0.022, M.borracha, 24));
+  { const v = malha(new THREE.TorusGeometry(0.018, 0.005, 8, 20), M.amarelo); v.rotation.x = Math.PI/2; v.position.set(1.49, 0.71, 0.12); g.add(v);
+    g.add(cil('y', 1.49, 0.66, 0.12, 0.005, 0.1, M.amarelo, 8)); }
+  for (const s of [1, -1]) { g.add(cil('y', 1.25, 0.69, s*0.70, 0.075, 0.10, M.cofre2)); g.add(cil('y', 1.25, 0.745, s*0.70, 0.03, 0.02, M.aco)); }
+  // compressor do ar e alternador com as polias deles
+  g.add(cil('z', 1.53, 0.43, 0.36, 0.062, 0.16, M.alu)); g.add(cil('z', 1.53, 0.43, 0.47, 0.055, 0.03, M.aco));
+  g.add(cil('z', 1.57, 0.645, 0.37, 0.062, 0.14, M.alu)); g.add(cil('z', 1.57, 0.645, 0.37, 0.064, 0.02, M.aluEscuro));
+  g.add(cil('z', 1.57, 0.645, 0.47, 0.035, 0.03, M.aco)); g.add(cil('z', 1.57, 0.645, 0.452, 0.012, 0.04, M.aco, 12));
+}
+
+/* ============ PEÇAS COM DEFEITO ============ */
+function fazPolia(quebrada){
+  const g = new THREE.Group(), mat = quebrada ? M.acoVelho : M.aco;
+  g.add(cil('z', 0, 0, 0, 0.074, 0.03, mat, 48));
+  for (const z of [-0.009, 0, 0.009]) g.add(cil('z', 0, 0, z, 0.0765, 0.003, quebrada ? M.trinca : M.aluEscuro, 48));
+  g.add(cil('z', 0, 0, 0.004, 0.032, 0.048, mat, 32));
+  g.add(cil('z', 0, 0, 0.012, 0.015, 0.05, M.cromo, 6));
+  for (let i = 0; i < 4; i++) { const a = i*Math.PI/2 + 0.4; g.add(cil('z', Math.cos(a)*0.052, Math.sin(a)*0.052, 0.0135, 0.009, 0.005, M.trinca, 16)); }
+  // anel dentado
+  g.add(cil('z', 0, 0, -0.022, 0.081, 0.009, mat, 48));
+  const N = 30, quebra = Math.round(N*0.1);
+  for (let i = 0; i < N; i++) {
+    if (quebrada && i === quebra) continue;
+    const a = i/N*Math.PI*2, d = malha(new THREE.BoxGeometry(0.011, 0.014, 0.009), mat);
+    let r = 0.087;
+    if (quebrada && i === quebra+1) { d.scale.y = 0.45; r = 0.0835; }
+    d.position.set(Math.cos(a)*r, Math.sin(a)*r, -0.022); d.rotation.z = a - Math.PI/2; g.add(d);
+  }
+  if (quebrada) {
+    const a = quebra/N*Math.PI*2;
+    for (const [da, comp, rr] of [[0, 0.034, 0.064], [0.12, 0.022, 0.07], [-0.1, 0.02, 0.058]]) {
+      const t = malha(new THREE.BoxGeometry(comp, 0.0022, 0.002), M.trinca);
+      t.position.set(Math.cos(a+da)*rr, Math.sin(a+da)*rr, 0.0155); t.rotation.z = a + da + (da ? 0.5 : 0); g.add(t);
+    }
+    const marca = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0028, 8, 40), M.marca);
+    marca.position.set(Math.cos(a)*0.088, Math.sin(a)*0.088, 0.02); marca.userData.marca = true; g.add(marca);
+    const lasca = malha(new THREE.BoxGeometry(0.02, 0.012, 0.03), M.trinca);
+    lasca.position.set(Math.cos(a)*0.076, Math.sin(a)*0.076, 0); lasca.rotation.z = a; g.add(lasca);
+  }
+  return g;
+}
+const POLIAS = [{c:[1.30, 0.40], r:0.077}, {c:[1.53, 0.43], r:0.057}, {c:[1.57, 0.645], r:0.037}];
+const CENTRO_CORREIA = V(1.45, 0.53, 0.47);
+function fazCorreia(mat){
+  const pts = [], n = POLIAS.length;
+  for (let i = 0; i < n; i++) {
+    const p = POLIAS[(i+n-1)%n].c, c = POLIAS[i].c, q = POLIAS[(i+1)%n].c, r = POLIAS[i].r;
+    const di = new THREE.Vector2(c[0]-p[0], c[1]-p[1]).normalize(), dd = new THREE.Vector2(q[0]-c[0], q[1]-c[1]).normalize();
+    let a0 = Math.atan2(-di.x, di.y), a1 = Math.atan2(-dd.x, dd.y);
+    while (a1 < a0) a1 += Math.PI*2;
+    for (let k = 0; k <= 10; k++) { const a = a0 + (a1-a0)*k/10; pts.push(V(c[0]+Math.cos(a)*r - CENTRO_CORREIA.x, c[1]+Math.sin(a)*r - CENTRO_CORREIA.y, 0)); }
+  }
+  const curva = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  const m = malha(new THREE.TubeGeometry(curva, 260, 0.0085, 10, true), mat); m.scale.z = 2.4;
+  const g = new THREE.Group(); g.add(m); return g;
+}
+
+const SHOW = V(1.42, 1.12, 1.22);
+const pecas = ORC.pecas.map((d, i) => {
+  const velha = d.id === 'polia' ? fazPolia(true) : fazCorreia(M.correiaVelha);
+  const nova = d.id === 'polia' ? fazPolia(false) : fazCorreia(M.correiaNova);
+  const slot = d.id === 'polia' ? V(1.30, 0.40, 0.47) : CENTRO_CORREIA.clone();
+  const grupo = new THREE.Group(); grupo.position.copy(slot); grupo.add(velha, nova); nova.visible = false;
+  grupo.userData.peca = i;
+  velha.traverse(m => { if (m.isMesh) m.userData.real = m.material; });
+  motor.add(grupo);
+  return { ...d, grupo, velha, nova, slot, escala: d.id === 'polia' ? 2.3 : 1.0, pin: d.id === 'polia' ? V(0, 0.08, 0.02) : V(0.05, 0.16, 0.02), feita:false, fora:false };
+});
+function alerta(p, on){ p.velha.traverse(m => { if (m.isMesh && !m.userData.marca) m.material = on ? M.alerta : m.userData.real; if (m.userData.marca) m.visible = !on; }); }
+pecas.forEach(p => alerta(p, true));
+
+/* ============ ANIMAÇÕES ============ */
+const tweens = [];
+const ease = k => k < 0.5 ? 4*k*k*k : 1 - Math.pow(-2*k+2, 3)/2;
+function tween(seg, fn){ return new Promise(ok => tweens.push({t0:performance.now(), dur:seg*1000, fn, ok})); }
+function voar(pos, alvo, seg = 1.3){
+  const p0 = camera.position.clone(), a0 = controls.target.clone(); controls.enabled = false;
+  return tween(seg, k => { camera.position.lerpVectors(p0, pos, k); controls.target.lerpVectors(a0, alvo, k); }).then(() => { controls.enabled = true; });
+}
+let capoAng = 0;
+function abreCapo(abrir, seg = 1.2){ const a0 = capoAng, a1 = abrir ? 1.2 : 0; return tween(seg, k => { capoAng = a0 + (a1-a0)*k; capo.rotation.z = capoAng; luzMotor.intensity = 2.2*capoAng/1.08; }); }
+
+/* ============ TELA / ESTADOS ============ */
+let estado = 'fora', atual = -1, ocupado = false;
+const card = document.getElementById('card'), pinsBox = document.getElementById('pins'), dica = document.getElementById('dica');
+function mostra(html){
+  card.classList.add('troca');
+  setTimeout(() => { card.innerHTML = html; card.scrollTop = 0; card.classList.remove('troca'); }, 220);
+}
+const pinEls = pecas.map((p, i) => {
+  const el = document.createElement('div'); el.className = 'pin';
+  el.innerHTML = `<span>${p.nome}</span><i></i><b></b>`; el.style.opacity = 0;
+  el.onclick = () => estado === 'motor' && verPeca(i); pinsBox.appendChild(el); return el;
+});
+const faltam = () => pecas.filter(p => !p.feita).length;
+
+function telaFora(){
+  mostra(`<span class="tag">${ORC.carro} · ${ORC.placa}</span>
+    <h2>O que encontramos no seu carro</h2>
+    <p><b class="red">${pecas.length} peças</b> precisam de troca. Abra o capô para ver onde elas ficam no motor.</p>
+    <button data-a="abrir">Abrir o capô</button>`);
+}
+function telaMotor(){
+  const f = faltam();
+  const itens = pecas.map((p, i) => `<div class="item ${p.feita ? 'ok' : ''}" data-a="ver" data-i="${i}"><span class="dot"></span>
+      <span class="txt">${p.nome}<small>${p.feita ? 'Trocada por peça nova' : p.defeito}</small></span><span class="ver">${p.feita ? 'Nova ✓' : 'Ver ›'}</span></div>`).join('');
+  const prox = pecas.findIndex(p => !p.feita);
+  mostra(`<span class="tag ${f ? 'red' : 'green'}">${f ? `${f} ${f > 1 ? 'peças precisam' : 'peça precisa'} de troca` : 'Tudo certo'}</span>
+    <h2>${f ? 'Motor do seu HB20' : 'Seu motor depois do conserto'}</h2>
+    <p>${f ? 'O que está em <b class="red">vermelho</b> precisa ser trocado. Toque na peça para ver de perto.' : 'Todas as peças com defeito foram trocadas por novas.'}</p>
+    <div class="lista">${itens}</div>
+    ${f ? `<button data-a="ver" data-i="${prox}">Ver a peça: ${pecas[prox].nome}</button>` : `<button class="verde" data-a="orcamento">Ver o orçamento</button>`}`);
+}
+function telaPeca(i){
+  const p = pecas[i];
+  mostra(`<span class="tag red">Precisa trocar</span>
+    <h2>${p.nome}</h2><p class="def">${p.defeito}</p>
+    <p>${p.explica}</p><p class="risco"><b>Se não trocar:</b> ${p.risco}</p>
+    <button class="verde" data-a="arrumar">Arrumar a peça</button>
+    <button class="sec" data-a="voltar">Voltar para o motor</button>`);
+}
+function telaOrcamento(){
+  const pe = pecas.reduce((s, p) => s + p.valor, 0), tot = pe + ORC.maoDeObra;
+  const msg = encodeURIComponent(`Olá! Aprovo o orçamento do ${ORC.carro} placa ${ORC.placa}: ${pecas.map(p => p.nome).join(' + ')} + mão de obra. Total ${real(tot)}.`);
+  mostra(`<span class="tag green">Orçamento</span><h2>${ORC.carro} · ${ORC.placa}</h2>
+    <table class="orc">${pecas.map(p => `<tr><td>${p.nome}</td><td>${real(p.valor)}</td></tr>`).join('')}
+    <tr><td>Mão de obra</td><td>${real(ORC.maoDeObra)}</td></tr><tr class="total"><td>Total</td><td>${real(tot)}</td></tr></table>
+    <p class="nota">Valores de exemplo. As peças do desenho são ilustrativas.</p>
+    <button class="zap" data-a="zap" data-m="${msg}">Aprovar pelo WhatsApp</button>
+    <button class="sec" data-a="denovo">Ver de novo desde o começo</button>`);
+}
+
+async function abrir(){
+  if (ocupado) return; ocupado = true; controls.autoRotate = false; dica.style.opacity = 0;
+  const v = vista('motor');
+  await Promise.all([abreCapo(true), voar(v.pos, v.alvo, 1.6)]);
+  estado = 'motor'; telaMotor(); ocupado = false;
+}
+async function verPeca(i){
+  if (ocupado) return; const p = pecas[i];
+  if (p.feita) return; ocupado = true; atual = i; estado = 'peca';
+  alerta(p, false); p.fora = true;
+  const ini = p.grupo.position.clone(), fim = SHOW.clone();
+  const camPos = SHOW.clone().add(V(0.18, 0.16, 1.0).multiplyScalar(fatorTela()*(p.id === 'polia' ? 1 : 1.25)));
+  luzPeca.position.copy(SHOW).add(V(0.3, 0.4, 0.6));
+  await Promise.all([
+    tween(1.2, k => { p.grupo.position.lerpVectors(ini, fim, k); p.grupo.position.z += Math.sin(k*Math.PI)*0.25; p.grupo.scale.setScalar(1 + (p.escala-1)*k); luzPeca.intensity = 2.5*k; }),
+    voar(camPos, SHOW.clone().add(V(0, -0.16, 0)), 1.3)
+  ]);
+  telaPeca(i); ocupado = false;
+}
+async function arrumar(){
+  if (ocupado || atual < 0) return; ocupado = true; const p = pecas[atual];
+  // anel verde
+  const anel = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.006, 8, 64), M.brilhoVerde.clone());
+  anel.position.copy(SHOW); scene.add(anel);
+  await tween(0.45, k => { p.velha.scale.setScalar(1 - k); p.velha.rotation.z = k*1.5; });
+  p.velha.visible = false; p.nova.visible = true; p.nova.scale.setScalar(0.001);
+  await tween(0.7, k => {
+    const s = k < 0.75 ? k/0.75*1.12 : 1.12 - (k-0.75)/0.25*0.12; p.nova.scale.setScalar(Math.max(0.001, s));
+    anel.scale.setScalar(1 + k*3); anel.material.opacity = 0.8*(1-k);
+  });
+  scene.remove(anel); p.feita = true;
+  mostra(`<span class="tag green">Peça nova ✓</span><h2>${p.nome} nova</h2><p>É assim que fica depois da troca. Colocando no lugar…</p>`);
+  await tween(1.4, () => {});
+  const ini = p.grupo.position.clone(), v = vista('motor'), r0 = p.grupo.rotation.y;
+  await Promise.all([
+    tween(1.2, k => { p.grupo.position.lerpVectors(ini, p.slot, k); p.grupo.position.z += Math.sin(k*Math.PI)*0.25; p.grupo.scale.setScalar(p.escala + (1-p.escala)*k); p.grupo.rotation.y = r0*(1-k); luzPeca.intensity = 2.5*(1-k); }),
+    voar(v.pos, v.alvo, 1.3)
+  ]);
+  p.fora = false; atual = -1; estado = 'motor'; telaMotor(); ocupado = false;
+}
+async function voltar(){
+  if (ocupado || atual < 0) return; ocupado = true; const p = pecas[atual];
+  const ini = p.grupo.position.clone(), v = vista('motor'), r0 = p.grupo.rotation.y;
+  await Promise.all([
+    tween(1.1, k => { p.grupo.position.lerpVectors(ini, p.slot, k); p.grupo.scale.setScalar(p.escala + (1-p.escala)*k); p.grupo.rotation.y = r0*(1-k); luzPeca.intensity = 2.5*(1-k); }),
+    voar(v.pos, v.alvo, 1.2)
+  ]);
+  alerta(p, true); p.fora = false; atual = -1; estado = 'motor'; telaMotor(); ocupado = false;
+}
+async function orcamento(){
+  if (ocupado) return; ocupado = true; estado = 'orcamento';
+  const v = vista('fora'), baixo = innerWidth/innerHeight < 0.8 ? -0.9 : -0.3;
+  await voar(v.pos.clone().add(V(0, 0.4 + baixo, 0)), V(0.4, 0.6 + baixo, 0), 1.6);
+  controls.autoRotate = true; controls.autoRotateSpeed = 0.5; telaOrcamento(); ocupado = false;
+}
+
+card.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'abrir') abrir();
+  else if (a === 'ver') verPeca(+b.dataset.i);
+  else if (a === 'arrumar') arrumar();
+  else if (a === 'voltar') voltar();
+  else if (a === 'orcamento') orcamento();
+  else if (a === 'zap') window.open('https://wa.me/?text=' + b.dataset.m, '_blank');
+  else if (a === 'denovo') location.reload();
+});
+
+// toque na cena
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let toque = null;
+renderer.domElement.addEventListener('pointerdown', e => { toque = {x:e.clientX, y:e.clientY}; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!toque || Math.hypot(e.clientX-toque.x, e.clientY-toque.y) > 7) return;
+  ndc.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1); ray.setFromCamera(ndc, camera);
+  if (estado === 'fora') { if (ray.intersectObject(carro, true).length) abrir(); }
+  else if (estado === 'motor') {
+    const h = ray.intersectObjects(pecas.map(p => p.grupo), true)[0];
+    if (h) { let o = h.object; while (o && o.userData.peca === undefined) o = o.parent; if (o) verPeca(o.userData.peca); }
+  }
+});
+
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ajustaFov(); });
+
+/* ============ LOOP ============ */
+const relogio = new THREE.Clock(), tmp = new THREE.Vector3();
+function loop(){
+  const agora = performance.now(), t = relogio.getElapsedTime();
+  for (let i = tweens.length-1; i >= 0; i--) {
+    const w = tweens[i], k = Math.min(1, (agora - w.t0)/w.dur); w.fn(ease(k));
+    if (k >= 1) { tweens.splice(i, 1); w.ok(); }
+  }
+  M.alerta.emissiveIntensity = 0.45 + 0.45*Math.sin(t*4.5);
+  M.marca.opacity = 0.55 + 0.45*Math.sin(t*5);
+  if (estado === 'peca' && atual >= 0 && !ocupado) pecas[atual].grupo.rotation.y = Math.sin(t*0.9)*0.55;
+  if (estado === 'peca' && atual >= 0 && ocupado && pecas[atual].nova.visible) pecas[atual].grupo.rotation.y = Math.sin(t*0.9)*0.55;
+  controls.update();
+  // etiquetas
+  pecas.forEach((p, i) => {
+    const el = pinEls[i], show = estado === 'motor' && !ocupado && !p.fora;
+    p.grupo.localToWorld(tmp.copy(p.pin).divideScalar(p.grupo.scale.x)); tmp.project(camera);
+    el.style.left = ((tmp.x+1)/2*innerWidth) + 'px'; el.style.top = ((1-tmp.y)/2*innerHeight) + 'px';
+    el.style.opacity = show && tmp.z < 1 ? 1 : 0; el.style.pointerEvents = show ? 'auto' : 'none';
+    el.classList.toggle('ok', p.feita);
+  });
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+// separa as duas etiquetas para não ficarem uma em cima da outra
+pecas[0].pin = V(-0.14, 0.06, 0.02);
+pecas[1].pin = V(0.16, 0.24, 0.02);
+document.getElementById('carregando').remove();
+telaFora(); loop();
+</script>
+</body>
+</html>
